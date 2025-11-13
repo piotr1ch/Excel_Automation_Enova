@@ -217,15 +217,81 @@ ________________________________________
 Scalanie danych z tabel T_Header i T_Faktury w jeden zestaw z pełnymi informacjami o projekcie i fakturze.
 ```m
 let
-    Source = Table.NestedJoin(T_Faktury, {"SheetName"}, #"T_Header", {"SheetName"}, "T_Header", JoinKind.LeftOuter),
-    Expanded_T_Header = Table.ExpandTableColumn(Source, "T_Header", {"Tytułem", "Nr zlecenia", "Nr projektu", "Nr zamówienia", "Główny Nr zam.", "Kontrahent", "nr kontrahenta", "Waluta"}, {"Project", "Order No.", "Project No. ", "Purchase Order No.", "Main Order No.", "Client", "Client Nr.", "Waluta"}),
-    Reordered_Columns = Table.ReorderColumns(Expanded_T_Header,{"Status", "Month_Year", "Order No.", "Purchase Order No.", "Nr. Invoice", "Project", "Project No. ", "Main Order No.", "Client", "Client Nr.", "Paid",  "Waluta", "Service Name", "Service Nr", "Amount", "Description", "Date", "Delivery date", "SheetName"}),
-    Index = Table.AddIndexColumn(Reordered_Columns, "Index", 1, 1, Int64.Type),
+    Source = 
+        Table.NestedJoin(
+            T_Faktury, {"SheetName"}, 
+            #"T_Header", {"SheetName"}, 
+            "T_Header", 
+            JoinKind.LeftOuter
+        ),
 
-    #"Reordered Columns" = Table.ReorderColumns(Index,{"Status", "Month_Year", "Order No.", "Purchase Order No.", "Nr. Invoice", "Project", "Project No. ", "Main Order No.", "Client", "Client Nr.", "Paid", "Waluta", "Service Name", "Service Nr", "Amount", "Description", "Date", "Delivery date", "SheetName", "Index"}),
-    #"Removed Columns" = Table.RemoveColumns(#"Reordered Columns",{"SheetName"})
+    Expanded_T_Header = 
+        Table.ExpandTableColumn(
+            Source, 
+            "T_Header", 
+            {
+                "Tytułem", 
+                "Nr zlecenia", 
+                "Nr projektu", 
+                "Nr zamówienia", 
+                "Główny Nr zam.", 
+                "Kontrahent", 
+                "nr kontrahenta", 
+                "Waluta"
+            }, 
+            {
+                "Project", 
+                "Order No.", 
+                "Project No. ", 
+                "Purchase Order No.", 
+                "Main Order No.", 
+                "Client", 
+                "Client Nr.", 
+                "Waluta"
+            }
+        ),
+
+    Reordered_Columns = 
+        Table.ReorderColumns(
+            Expanded_T_Header,
+            {
+                "Status", "Month_Year", "Order No.", "Purchase Order No.", 
+                "Nr. Invoice", "Project", "Project No. ", "Main Order No.", 
+                "Client", "Client Nr.", "Paid", "Waluta", 
+                "Service Name", "Service Nr", "Amount", "Description", 
+                "Date", "Delivery date", "SheetName"
+            }
+        ),
+
+    Index = 
+        Table.AddIndexColumn(
+            Reordered_Columns, 
+            "Index", 
+            1, 
+            1, 
+            Int64.Type
+        ),
+
+    #"Reordered Columns" = 
+        Table.ReorderColumns(
+            Index,
+            {
+                "Status", "Month_Year", "Order No.", "Purchase Order No.", 
+                "Nr. Invoice", "Project", "Project No. ", "Main Order No.", 
+                "Client", "Client Nr.", "Paid", "Waluta", 
+                "Service Name", "Service Nr", "Amount", "Description", 
+                "Date", "Delivery date", "SheetName", "Index"
+            }
+        ),
+
+    #"Removed Columns" = 
+        Table.RemoveColumns(
+            #"Reordered Columns",
+            {"SheetName"}
+        )
 in
     #"Removed Columns"
+
 ```
 ________________________________________
 
@@ -234,22 +300,124 @@ Przygotowanie danych do eksportu do systemu Enova — łączenie danych nagłów
 
 ```m
 let
-    Source = Table.NestedJoin(T_Faktury, {"SheetName"}, #"T_Header", {"SheetName"}, "T_Header", JoinKind.LeftOuter),
-    #"Expanded T_Header" = Table.ExpandTableColumn(Source, "T_Header", {"Tytułem", "Nr zlecenia", "Nr projektu", "Nr zamówienia", "Główny Nr zam.", "Kontrahent", "nr kontrahenta", "Waluta"}, 
-                                                                       {"Features.Tytułem", "Features.NrZlecenia", "Features.NrProjektu", "Features.NrZamowienia", "Główny Nr zam.", "Kontrahent", "Kontrahent:Kod", "Waluta"}),
-    #"Rounded Off" = Table.TransformColumns(#"Expanded T_Header",{{"Paid", each Number.Round(_, 2), type number}}),
-    #"Filtered Rows" = Table.SelectRows(#"Rounded Off", each [Status] = "Not Sent" or [Status] = null),
-    merged_Paid_Currency = Table.AddColumn(#"Filtered Rows", "merged_Paid_Currency", each Text.From([Paid]) & " " & [Waluta]),
-    #"Sorted Rows" = Table.Sort(merged_Paid_Currency,{{"Nr. Invoice", Order.Ascending}}),
-    #"Removed Columns" = Table.RemoveColumns(#"Sorted Rows",{"Główny Nr zam.", "Kontrahent", "Service Name", "Nr. Invoice", "Status", "Waluta", "Paid"}),
-    #"Added Custom" = Table.AddColumn(#"Removed Columns", "Definicja:Symbol", each "FV"),
-    #"Renamed Columns" = Table.RenameColumns(#"Added Custom",{{"Month_Year", "Features.MiesiącWykonaniaUsługi"}, {"Date", "Data"}, {"Delivery date", "Dostawa.Termin"}, {"Description", "Opis"}, {"Service Nr", "Pozycje:Towar:Kod"}, {"Amount", "Pozycje:Ilosc"}, {"merged_Paid_Currency", "Pozycje:Cena"}}),
-    #"Added Custom1" = Table.AddColumn(#"Renamed Columns", "Faktura_ID", each if [Features.MiesiącWykonaniaUsługi] <> null then
-Text.Combine({[Features.NrZamowienia],[Features.NrZlecenia],[Features.MiesiącWykonaniaUsługi]}, "_")
-else null),
-    #"Filled Down" = Table.FillDown(#"Added Custom1",{"Faktura_ID"}),
-    #"Filtered Rows1" = Table.SelectRows(#"Filled Down", each ([Faktura_ID] <> null)),
-    #"Added Custom2" = Table.AddColumn(#"Filtered Rows1", "isHeader", each if [Features.MiesiącWykonaniaUsługi] <> null then true else false),
+    Source = 
+        Table.NestedJoin(
+            T_Faktury, {"SheetName"}, 
+            #"T_Header", {"SheetName"}, 
+            "T_Header", 
+            JoinKind.LeftOuter
+        ),
+
+    #"Expanded T_Header" = 
+        Table.ExpandTableColumn(
+            Source, 
+            "T_Header", 
+            {
+                "Tytułem", 
+                "Nr zlecenia", 
+                "Nr projektu", 
+                "Nr zamówienia", 
+                "Główny Nr zam.", 
+                "Kontrahent", 
+                "nr kontrahenta", 
+                "Waluta"
+            }, 
+            {
+                "Features.Tytułem", 
+                "Features.NrZlecenia", 
+                "Features.NrProjektu", 
+                "Features.NrZamowienia", 
+                "Główny Nr zam.", 
+                "Kontrahent", 
+                "Kontrahent:Kod", 
+                "Waluta"
+            }
+        ),
+
+    #"Rounded Off" = 
+        Table.TransformColumns(
+            #"Expanded T_Header",
+            {{"Paid", each Number.Round(_, 2), type number}}
+        ),
+
+    #"Filtered Rows" = 
+        Table.SelectRows(
+            #"Rounded Off",
+            each [Status] = "Not Sent" or [Status] = null
+        ),
+
+    merged_Paid_Currency = 
+        Table.AddColumn(
+            #"Filtered Rows", 
+            "merged_Paid_Currency", 
+            each Text.From([Paid]) & " " & [Waluta]
+        ),
+
+    #"Sorted Rows" = 
+        Table.Sort(
+            merged_Paid_Currency,
+            {{"Nr. Invoice", Order.Ascending}}
+        ),
+
+    #"Removed Columns" = 
+        Table.RemoveColumns(
+            #"Sorted Rows",
+            {"Główny Nr zam.", "Kontrahent", "Service Name", "Nr. Invoice", "Status", "Waluta", "Paid"}
+        ),
+
+    #"Added Custom" = 
+        Table.AddColumn(
+            #"Removed Columns",
+            "Definicja:Symbol",
+            each "FV"
+        ),
+
+    #"Renamed Columns" = 
+        Table.RenameColumns(
+            #"Added Custom",
+            {
+                {"Month_Year", "Features.MiesiącWykonaniaUsługi"},
+                {"Date", "Data"},
+                {"Delivery date", "Dostawa.Termin"},
+                {"Description", "Opis"},
+                {"Service Nr", "Pozycje:Towar:Kod"},
+                {"Amount", "Pozycje:Ilosc"},
+                {"merged_Paid_Currency", "Pozycje:Cena"}
+            }
+        ),
+
+    #"Added Custom1" = 
+        Table.AddColumn(
+            #"Renamed Columns", 
+            "Faktura_ID", 
+            each 
+                if [Features.MiesiącWykonaniaUsługi] <> null then
+                    Text.Combine(
+                        {
+                            [Features.NrZamowienia],
+                            [Features.NrZlecenia],
+                            [Features.MiesiącWykonaniaUsługi]
+                        }, 
+                        "_"
+                    )
+                else null
+        ),
+
+    #"Filled Down" = 
+        Table.FillDown(#"Added Custom1", {"Faktura_ID"}),
+
+    #"Filtered Rows1" = 
+        Table.SelectRows(
+            #"Filled Down", 
+            each ([Faktura_ID] <> null)
+        ),
+
+    #"Added Custom2" = 
+        Table.AddColumn(
+            #"Filtered Rows1",
+            "isHeader",
+            each if [Features.MiesiącWykonaniaUsługi] <> null then true else false
+        ),
 
     KolumnyDoZmiany = {
         "Definicja:Symbol",
@@ -263,31 +431,82 @@ else null),
         "Features.MiesiącWykonaniaUsługi",
         "Features.Tytułem"
     },
+
     // Tworzymy nową tabelę z nadpisanymi kolumnami
-    ZmienioneWiersze = List.Accumulate(
-        KolumnyDoZmiany,
-        #"Added Custom2",
-        (state, col) => Table.AddColumn(
-            state,
-            col & "_tmp", // tymczasowa kolumna
-            each if [isHeader] = false then null else Record.Field(_, col),
-            type nullable any
-        )
-    ),
+    ZmienioneWiersze = 
+        List.Accumulate(
+            KolumnyDoZmiany,
+            #"Added Custom2",
+            (state, col) => 
+                Table.AddColumn(
+                    state,
+                    col & "_tmp",     // tymczasowa kolumna
+                    each if [isHeader] = false then null else Record.Field(_, col),
+                    type nullable any
+                )
+        ),
 
     // Usuwamy stare kolumny i zmieniamy nazwy nowych na oryginalne
-    UsunStare = Table.RemoveColumns(ZmienioneWiersze, KolumnyDoZmiany),
-    ZmienNazwy = List.Accumulate(
-        KolumnyDoZmiany,
-        UsunStare,
-        (state, col) => Table.RenameColumns(state, {{col & "_tmp", col}})
-    ),
-    #"Reordered Columns" = Table.ReorderColumns(ZmienNazwy,{"Definicja:Symbol", "Data", "Dostawa.Termin", "Opis", "Kontrahent:Kod", "Features.NrProjektu", "Features.NrZamowienia", "Features.NrZlecenia", "Features.MiesiącWykonaniaUsługi", "Features.Tytułem",  "Pozycje:Towar:Kod", "Pozycje:Ilosc", "Pozycje:Cena"}),
-    #"Removed Columns1" = Table.RemoveColumns(#"Reordered Columns",{"SheetName", "isHeader", "Faktura_ID"}),
-    #"Changed Type" = Table.TransformColumnTypes(#"Removed Columns1",{{"Data", type date}, {"Dostawa.Termin", type date}}),
-    #"Replaced Value" = Table.ReplaceValue(#"Changed Type",".",",",Replacer.ReplaceText,{"Pozycje:Cena"})
+    UsunStare = 
+        Table.RemoveColumns(ZmienioneWiersze, KolumnyDoZmiany),
+
+    ZmienNazwy = 
+        List.Accumulate(
+            KolumnyDoZmiany,
+            UsunStare,
+            (state, col) => 
+                Table.RenameColumns(
+                    state, 
+                    {{col & "_tmp", col}}
+                )
+        ),
+
+    #"Reordered Columns" = 
+        Table.ReorderColumns(
+            ZmienNazwy,
+            {
+                "Definicja:Symbol",
+                "Data",
+                "Dostawa.Termin",
+                "Opis",
+                "Kontrahent:Kod",
+                "Features.NrProjektu",
+                "Features.NrZamowienia",
+                "Features.NrZlecenia",
+                "Features.MiesiącWykonaniaUsługi",
+                "Features.Tytułem",
+                "Pozycje:Towar:Kod",
+                "Pozycje:Ilosc",
+                "Pozycje:Cena"
+            }
+        ),
+
+    #"Removed Columns1" = 
+        Table.RemoveColumns(
+            #"Reordered Columns",
+            {"SheetName", "isHeader", "Faktura_ID"}
+        ),
+
+    #"Changed Type" = 
+        Table.TransformColumnTypes(
+            #"Removed Columns1",
+            {
+                {"Data", type date}, 
+                {"Dostawa.Termin", type date}
+            }
+        ),
+
+    #"Replaced Value" = 
+        Table.ReplaceValue(
+            #"Changed Type",
+            ".",
+            ",",
+            Replacer.ReplaceText,
+            {"Pozycje:Cena"}
+        )
 in
     #"Replaced Value"
+
 ```
 ________________________________________
 
@@ -296,14 +515,50 @@ Tworzy raport wszystkich faktur, które zostały już wysłane do systemu Enova.
 ```m
 let
     Source = Wszystkie_Faktury,
-    #"Filled Down" = Table.FillDown(Source,{"Status", "Miesiąc_Rok", "Nr Faktury"}),
-    #"Filtered Rows" = Table.SelectRows(#"Filled Down", each ([Status] = "Sent")),
-    #"Removed Columns" = Table.RemoveColumns(#"Filtered Rows",
-{"Status", "Miesiąc_Rok", "Główny Nr zam.", "nr kontrahenta", "Ilość", "Data usługi"}),
-    #"Reordered Columns" = Table.ReorderColumns(#"Removed Columns",
-{"Data wystawienia", "Kontrahent", "Projekt", "Nr projektu", "Nr zlecenia", "Nr zamówienia", "Nr Faktury", "Waluta", "Kwota"})
+
+    #"Filled Down" = 
+        Table.FillDown(
+            Source,
+            {"Status", "Miesiąc_Rok", "Nr Faktury"}
+        ),
+
+    #"Filtered Rows" = 
+        Table.SelectRows(
+            #"Filled Down",
+            each ([Status] = "Sent")
+        ),
+
+    #"Removed Columns" = 
+        Table.RemoveColumns(
+            #"Filtered Rows",
+            {
+                "Status",
+                "Miesiąc_Rok",
+                "Główny Nr zam.",
+                "nr kontrahenta",
+                "Ilość",
+                "Data usługi"
+            }
+        ),
+
+    #"Reordered Columns" = 
+        Table.ReorderColumns(
+            #"Removed Columns",
+            {
+                "Data wystawienia",
+                "Kontrahent",
+                "Projekt",
+                "Nr projektu",
+                "Nr zlecenia",
+                "Nr zamówienia",
+                "Nr Faktury",
+                "Waluta",
+                "Kwota"
+            }
+        )
 in
     #"Reordered Columns"
+
 ```
 ________________________________________
 
@@ -311,11 +566,30 @@ ________________________________________
 Porównuje dane z raportu Enova z tabelą T_Podsumowanie i wybiera tylko nowe rekordy do dopisania.
 ```m
 let
-    Source = Table.NestedJoin(Faktury_Raport, {"Nr Faktury"}, T_Podsumowanie, {"Nr Faktury"}, "T_Podsumowanie", JoinKind.LeftAnti),
-    RemovedColumns = Table.RemoveColumns(Source,{"T_Podsumowanie"}),
-    #"Sorted Rows" = Table.Sort(RemovedColumns,{{"Nr Faktury", Order.Ascending}})
+    Source = 
+        Table.NestedJoin(
+            Faktury_Raport, 
+            {"Nr Faktury"}, 
+            T_Podsumowanie, 
+            {"Nr Faktury"}, 
+            "T_Podsumowanie", 
+            JoinKind.LeftAnti
+        ),
+
+    RemovedColumns = 
+        Table.RemoveColumns(
+            Source,
+            {"T_Podsumowanie"}
+        ),
+
+    #"Sorted Rows" = 
+        Table.Sort(
+            RemovedColumns,
+            {{"Nr Faktury", Order.Ascending}}
+        )
 in
     #"Sorted Rows"
+
 ```
 ________________________________________
 ### Wskazówki
