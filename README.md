@@ -37,45 +37,58 @@ W ramach projektu zaprezentowano:
 graph TD
     %% Operational Layer
     subgraph Operational_Layer [Operational Layer - Staff]
-        I1[Invoices1.xlsm] --- VBA1[VBA Macro]
-        I2[Invoices2.xlsm] --- VBA2[VBA Macro]
+        direction TB
+        spacer1[ ] --- I1[Invoices1.xlsm]
+        spacer1 --- I2[Invoices2.xlsm]
+        
+        I1 --> VBA1[VBA Macro]
+        I2 --> VBA2[VBA Macro]
+        
         VBA1 --> EXP1([YYYYMMDD_Export.xls])
         VBA2 --> EXP2([YYYYMMDD_Export.xls])
-        style EXP1 fill:#f9f,stroke:#333,stroke-width:2px
-        style EXP2 fill:#f9f,stroke:#333,stroke-width:2px
+        
+        style spacer1 fill:none,stroke:none
     end
 
-    %% External System
-    subgraph External_System [Accounting]
+    %% Accounting
+    subgraph Accounting_Layer [Accounting]
         ENOVA[(Enova System)]
     end
     
-    EXP1 --> ENOVA
-    EXP2 --> ENOVA
+    EXP1 & EXP2 --> ENOVA
 
     %% Management Layer
     subgraph Management_Layer [Management Layer - Supervisor]
-        PQ{Power Query ETL}
-        I1 & I2 --> PQ
+        direction TB
+        spacer2[ ] --- PQ{Power Query ETL}
         PQ --> POD[Podsumowanie_Faktur.xlsm]
         POD --- STATUS[Payment Status / Updates]
+        
+        style spacer2 fill:none,stroke:none
     end
 
-    %% Analytical Layer
-    subgraph Analytical_Layer [Reporting Layer]
+    %% Przepływ danych między warstwami
+    I1 & I2 -.-> PQ
+
+    %% Reporting Layer
+    subgraph Reporting_Layer [Reporting Layer]
         PBI[Project_Invoices_Monitoring.pbix]
     end
 
     POD -->|Data Source| PBI
 
-    %% Styles
-    classDef excel fill:#217346,color:#fff,stroke:#1e5a35;
-    classDef pbi fill:#f2c811,color:#000,stroke:#d3a011;
-    classDef process fill:#f5f5f5,color:#333,stroke:#666;
-    
+    %% Stylizacja (Zgodna z Twoim schematem)
+    classDef excel fill:#217346,color:#fff,stroke:#1e5a35,stroke-width:2px;
+    classDef pbi fill:#f2c811,color:#000,stroke:#d3a011,stroke-width:2px;
+    classDef process fill:#ffffff,color:#000,stroke:#333,stroke-width:1px;
+    classDef export fill:#ff99ff,color:#000,stroke:#333,stroke-width:1px;
+    classDef database fill:#333,color:#fff,stroke:#fff;
+
     class I1,I2,POD excel;
     class PBI pbi;
-    class PQ,VBA1,VBA2 process;
+    class VBA1,VBA2,PQ,STATUS process;
+    class EXP1,EXP2 export;
+    class ENOVA database;
 ```   
 
 
